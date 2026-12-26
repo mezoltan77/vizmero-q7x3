@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" content="#0b1020">
+<title>Vízfogyasztás-mérő</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#0b1020;color:#e8ecf5;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;padding:16px;max-width:560px;margin:0 auto}
+h1{text-align:center;font-size:24px;margin:8px 0 16px}
+.card{background:#243155;border-radius:14px;padding:16px;margin-bottom:14px}
+.muted{color:#9aa7c2}
+button{background:#3b82f6;color:#fff;border:0;border-radius:10px;padding:12px 14px;font-size:16px;cursor:pointer}
+button:active{opacity:.8}
+button.ghost{background:transparent;border:1px solid #9aa7c2;color:#e8ecf5}
+button.small{padding:8px 10px;font-size:14px}
+input{background:#0b1020;color:#e8ecf5;border:1px solid #9aa7c2;border-radius:10px;padding:11px;font-size:16px;width:100%}
+.profiles{display:flex;flex-wrap:wrap;gap:8px}
+.profile{background:transparent;border:1px solid #9aa7c2;color:#e8ecf5}
+.profile.active{background:#22c55e;border-color:#22c55e;color:#0b1020;font-weight:700}
+.big{text-align:center;font-size:40px;font-weight:800;margin:6px 0}
+.bar{height:18px;background:#0b1020;border-radius:9px;overflow:hidden;margin:10px 0}
+.fill{height:100%;background:#3b82f6;width:0%;transition:width .3s}
+.fill.done{background:#22c55e}
+.center{text-align:center}
+.quick{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.quick button{padding:16px;font-size:18px;font-weight:700}
+.row{display:flex;gap:10px;align-items:center}
+.row>*{flex:1}
+.row button{flex:0 0 auto}
+.entry{display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid #0b1020}
+.entry:last-child{border-bottom:0}
+.del{background:transparent;color:#fb923c;font-size:18px;padding:4px 10px}
+h2{font-size:17px;margin:0 0 10px;text-align:center}
+.hist{display:flex;justify-content:space-between;padding:7px 0;border-bottom:1px solid #0b1020}
+.hist:last-child{border-bottom:0}
+.ok{color:#22c55e;font-weight:700}
+footer{text-align:center;color:#9aa7c2;font-size:13px;margin:18px 0}
+#installBtn{display:none;width:100%;margin-bottom:14px;background:#22c55e;color:#0b1020;font-weight:700}
+label{display:block;margin-bottom:6px;color:#9aa7c2;font-size:14px}
+</style>
+</head>
+<body>
+<h1>💧 Vízfogyasztás-mérő</h1>
+<button id="installBtn">Telepítés a telefonra</button>
+
+<div class="card">
+  <h2>Felhasználó</h2>
+  <div class="profiles" id="profiles"></div>
+  <div class="row" style="margin-top:12px">
+    <input id="newName" placeholder="Új felhasználó neve">
+    <button id="addProfile">Hozzáadás</button>
+  </div>
+  <div class="row" style="margin-top:10px">
+    <button class="ghost small" id="delProfile">Aktív felhasználó törlése</button>
+  </div>
+</div>
+
+<div class="card">
+  <h2 id="todayTitle">Mai fogyasztás</h2>
+  <div class="big"><span id="total">0</span> ml</div>
+  <div class="bar"><div class="fill" id="fill"></div></div>
+  <div class="center" id="status"></div>
+  <div class="row" style="margin-top:14px">
+    <div><label for="goal">Napi cél (ml)</label><input id="goal" type="number" min="100" step="50" inputmode="numeric"></div>
+    <button id="saveGoal" style="align-self:flex-end">Cél mentése</button>
+  </div>
+</div>
+
+<div class="card">
+  <h2>Hozzáadás</h2>
+  <div class="quick">
+    <button data-ml="100">+100 ml</button>
+    <button data-ml="200">+200 ml</button>
+    <button data-ml="250">+250 ml</button>
+    <button data-ml="500">+500 ml</button>
+  </div>
+  <div class="row" style="margin-top:12px">
+    <input id="custom" type="number" min="1" step="10" inputmode="numeric" placeholder="Egyéni mennyiség (ml)">
+    <button id="addCustom">Hozzáad</button>
+  </div>
+</div>
+
+<div class="card">
+  <h2>Mai bejegyzések</h2>
+  <div id="entries"></div>
+</div>
+
+<div class="card">
+  <h2>Előzmények</h2>
+  <div id="history"></div>
+</div>
+
+<div class="card">
+  <h2>Mentés</h2>
+  <div class="row">
+    <button id="exportBtn">Mentés letöltése</button>
+    <button class="ghost" id="importBtn">Mentés visszaállítása</button>
+  </div>
+  <input type="file" id="importFile" accept="*/*" style="display:none">
+  <p class="muted center" style="margin-bottom:0">Az adatok csak ezen a telefonon vannak. A visszaállítás felülírja a jelenlegi adatokat.</p>
+</div>
+
+<footer>Vízfogyasztás-mérő v1</footer>
+
+<script>
+'use strict';
+var KEY='vizfogyasztas-v1';
+function uid(){return Date.now().toString(36)+Math.random().toString(36).slice(2,8)}
+function todayKey(d){d=d||new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
+function load(){
+  try{var s=JSON.parse(localStorage.getItem(KEY));if(s&&s.profiles&&s.profiles.length)return s}catch(e){}
+  var p={id:uid(),name:'Zoli',goal:2000};
+  return {profiles:[p],activeId:p.id,entries:[]};
+}
+var S=load();
+function save(){localStorage.setItem(KEY,JSON.stringify(S))}
+function active(){return S.profiles.find(function(p){return p.id===S.activeId})||S.profiles[0]}
+function esc(s){return String(s).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
+function fmtDate(k){var p=k.split('-');return p[0]+'. '+Number(p[1])+'. '+Number(p[2])+'.'}
+
+function render(){
+  var a=active();S.activeId=a.id;
+  var prof=document.getElementById('profiles');prof.innerHTML='';
+  S.profiles.forEach(function(p){
+    var b=document.createElement('button');
+    b.className='profile'+(p.id===a.id?' active':'');
+    b.textContent=p.name;
+    b.onclick=function(){S.activeId=p.id;save();render()};
+    prof.appendChild(b);
+  });
+  document.getElementById('goal').value=a.goal;
+  var tk=todayKey();
+  var mine=S.entries.filter(function(e){return e.profileId===a.id});
+  var todays=mine.filter(function(e){return todayKey(new Date(e.ts))===tk}).sort(function(x,y){return x.ts-y.ts});
+  var total=todays.reduce(function(s,e){return s+e.ml},0);
+  document.getElementById('total').textContent=total;
+  var pct=a.goal>0?Math.round(total/a.goal*100):0;
+  var fill=document.getElementById('fill');
+  fill.style.width=Math.min(100,pct)+'%';
+  fill.className='fill'+(total>=a.goal?' done':'');
+  var st=document.getElementById('status');
+  if(total>=a.goal){
+    st.innerHTML='<span class="ok">Cél teljesítve! 🎉</span><br><span class="muted">'+pct+'% · cél: '+a.goal+' ml</span>';
+  }else{
+    st.innerHTML='Még <b>'+(a.goal-total)+' ml</b> kell a célhoz<br><span class="muted">'+pct+'% · cél: '+a.goal+' ml</span>';
+  }
+  var ent=document.getElementById('entries');
+  if(!todays.length){ent.innerHTML='<div class="muted center">Ma még nincs bejegyzés.</div>'}
+  else{
+    ent.innerHTML='';
+    todays.slice().reverse().forEach(function(e){
+      var d=new Date(e.ts);
+      var div=document.createElement('div');div.className='entry';
+      var left=document.createElement('span');
+      left.textContent=String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')+' — '+e.ml+' ml';
+      var del=document.createElement('button');del.className='del';del.textContent='✕';del.title='Törlés';
+      del.onclick=function(){S.entries=S.entries.filter(function(x){return x.id!==e.id});save();render()};
+      div.appendChild(left);div.appendChild(del);ent.appendChild(div);
+    });
+  }
+  var byDay={};
+  mine.forEach(function(e){var k=todayKey(new Date(e.ts));byDay[k]=(byDay[k]||0)+e.ml});
+  var days=Object.keys(byDay).sort().reverse();
+  var hist=document.getElementById('history');
+  if(!days.length){hist.innerHTML='<div class="muted center">Még nincs előzmény.</div>'}
+  else{
+    hist.innerHTML=days.map(function(k){
+      var v=byDay[k],p=a.goal>0?Math.round(v/a.goal*100):0;
+      var mark=v>=a.goal?' <span class="ok">✓</span>':'';
+      return '<div class="hist"><span>'+fmtDate(k)+(k===tk?' (ma)':'')+'</span><span>'+v+' ml · '+p+'%'+mark+'</span></div>';
+    }).join('');
+  }
+}
+function addMl(ml){
+  ml=Math.round(Number(ml));
+  if(!ml||ml<=0)return;
+  S.entries.push({id:uid(),profileId:active().id,ml:ml,ts:Date.now()});
+  save();render();
+}
+document.querySelectorAll('.quick button').forEach(function(b){
+  b.onclick=function(){addMl(b.dataset.ml)};
+});
+document.getElementById('addCustom').onclick=function(){
+  var i=document.getElementById('custom');addMl(i.value);i.value='';
+};
+document.getElementById('saveGoal').onclick=function(){
+  var v=Math.round(Number(document.getElementById('goal').value));
+  if(v>0){active().goal=v;save();render()}
+};
+document.getElementById('addProfile').onclick=function(){
+  var i=document.getElementById('newName');var name=i.value.trim();
+  if(!name)return;
+  var p={id:uid(),name:name,goal:2000};
+  S.profiles.push(p);S.activeId=p.id;i.value='';save();render();
+};
+document.getElementById('delProfile').onclick=function(){
+  var a=active();
+  if(S.profiles.length<=1){alert('Legalább egy felhasználónak maradnia kell.');return}
+  if(!confirm('Törlöd ezt a felhasználót és minden adatát: '+a.name+'?'))return;
+  S.profiles=S.profiles.filter(function(p){return p.id!==a.id});
+  S.entries=S.entries.filter(function(e){return e.profileId!==a.id});
+  S.activeId=S.profiles[0].id;save();render();
+};
+document.getElementById('exportBtn').onclick=function(){
+  var blob=new Blob([JSON.stringify(S,null,2)],{type:'application/json'});
+  var a=document.createElement('a');
+  a.href=URL.createObjectURL(blob);
+  a.download='vizfogyasztas-mentes-'+todayKey()+'.json';
+  a.click();URL.revokeObjectURL(a.href);
+};
+document.getElementById('importBtn').onclick=function(){document.getElementById('importFile').click()};
+document.getElementById('importFile').onchange=function(ev){
+  var f=ev.target.files[0];if(!f)return;
+  var r=new FileReader();
+  r.onload=function(){
+    try{
+      var s=JSON.parse(r.result);
+      if(!s.profiles||!s.profiles.length||!Array.isArray(s.entries))throw new Error('bad');
+      if(!confirm('A visszaállítás felülírja a jelenlegi adatokat. Folytatod?'))return;
+      S=s;save();render();alert('Mentés visszaállítva.');
+    }catch(e){alert('Ez nem érvényes mentésfájl.')}
+  };
+  r.readAsText(f);ev.target.value='';
+};
+var deferredPrompt=null;
+window.addEventListener('beforeinstallprompt',function(e){
+  e.preventDefault();deferredPrompt=e;
+  document.getElementById('installBtn').style.display='block';
+});
+document.getElementById('installBtn').onclick=function(){
+  if(!deferredPrompt)return;
+  deferredPrompt.prompt();
+  deferredPrompt.userChoice.then(function(){deferredPrompt=null;document.getElementById('installBtn').style.display='none'});
+};
+if('serviceWorker' in navigator){
+  var hadController=!!navigator.serviceWorker.controller;
+  navigator.serviceWorker.register('sw.js').then(function(reg){reg.update()});
+  navigator.serviceWorker.addEventListener('controllerchange',function(){
+    if(hadController)location.reload();
+  });
+}
+render();
+</script>
+</body>
+</html>
